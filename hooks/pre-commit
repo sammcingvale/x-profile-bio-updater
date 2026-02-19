@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Pre-commit hook: validate that all bios in README.md are <= 160 characters.
+
+set -euo pipefail
+
+MAX_LENGTH=160
+
+# Only run if README.md is staged
+if ! git diff --cached --name-only | grep -q '^README\.md$'; then
+    exit 0
+fi
+
+# Extract the staged version of README.md
+staged_readme=$(git show :README.md)
+
+# Parse the ## Bios section
+in_bios_section=false
+errors=0
+
+while IFS= read -r line; do
+    if [[ "$line" == "## Bios" ]]; then
+        in_bios_section=true
+        continue
+    fi
+
+    if $in_bios_section; then
+        # Stop at the next ## header
+        if [[ "$line" == "## "* ]]; then
+            break
+        fi
+
+        # Skip blank lines and comments
+        stripped=$(echo "$line" | xargs)
+        if [[ -z "$stripped" || "$stripped" == "#"* ]]; then
+            continue
+        fi
+
+        length=${#stripped}
+        if (( length > MAX_LENGTH )); then
+            echo "ERROR: Bio exceeds $MAX_LENGTH chars ($length): \"$stripped\""
+            errors=$((errors + 1))
+        fi
+    fi
+done <<< "$staged_readme"
+
+if (( errors > 0 )); then
+    echo ""
+    echo "$errors bio(s) exceed the $MAX_LENGTH character limit. Please shorten them."
+    exit 1
+fi
